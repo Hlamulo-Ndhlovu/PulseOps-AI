@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="PulseOps AI — AI-powered operations and automation hub connected to n8n webhooks.">
+  <meta name="theme-color" content="#070b14">
+  <title>PulseOps AI · Operations &amp; Automation Hub</title>
+  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070b14'/%3E%3Cpath d='M6 18h4l2-8 4 16 3-10 2 4h5' fill='none' stroke='%2322d3ee' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+  <!-- Skip link for keyboard users -->
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+  <div class="app-shell">
+    <!-- ============================================================
+         SIDEBAR NAVIGATION
+         ============================================================ -->
+    <aside class="sidebar" aria-label="Primary">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="28" height="28">
+            <path d="M5 18h5l2.2-8 4.2 16 3.1-10 2.2 4H27" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <div>
+          <strong class="brand-name">PulseOps AI</strong>
+          <span class="brand-sub">Operations Hub</span>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Views">
+        <a class="nav-link" href="#/dashboard" data-route="dashboard">
+          <span class="nav-icon" aria-hidden="true">▣</span>
+          Telemetry
+        </a>
+        <a class="nav-link" href="#/builder" data-route="builder">
+          <span class="nav-icon" aria-hidden="true">⬡</span>
+          Workflow Builder
+        </a>
+        <a class="nav-link" href="#/runs" data-route="runs">
+          <span class="nav-icon" aria-hidden="true">☰</span>
+          Run Inspector
+        </a>
+        <a class="nav-link" href="#/settings" data-route="settings">
+          <span class="nav-icon" aria-hidden="true">⚙</span>
+          Settings
+        </a>
+      </nav>
+
+      <div class="sidebar-foot">
+        <p class="sidebar-hint">Press <kbd>Ctrl</kbd>+<kbd>K</kbd> for the command palette.</p>
+        <button type="button" class="btn btn-ghost btn-block" id="open-palette-btn">Open command palette</button>
+      </div>
+    </aside>
+
+    <!-- ============================================================
+         MAIN COLUMN
+         ============================================================ -->
+    <div class="main-column">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="icon-btn sidebar-toggle" id="sidebar-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+          <div>
+            <p class="eyebrow" id="view-kicker">Live operations</p>
+            <h1 class="view-title" id="view-title">Telemetry &amp; Quota</h1>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <label class="toggle" title="Demo / Mock Mode">
+            <input type="checkbox" id="mock-toggle">
+            <span class="toggle-ui" aria-hidden="true"></span>
+            <span class="toggle-label">Demo / Mock Mode</span>
+          </label>
+          <div class="role-chip" id="role-chip" aria-live="polite">
+            <span class="role-dot"></span>
+            <span id="role-label">Admin</span>
+          </div>
+          <span class="status-pill" id="connection-pill" data-state="live">Live n8n</span>
+        </div>
+      </header>
+
+      <main id="main" class="main" tabindex="-1">
+        <!-- ========================================================
+             VIEW: DASHBOARD
+             ======================================================== -->
+        <section class="view" id="view-dashboard" data-view="dashboard" aria-labelledby="dash-heading">
+          <h2 id="dash-heading" class="sr-only">Live telemetry and quota dashboard</h2>
+
+          <div class="kpi-grid">
+            <article class="glass kpi-card">
+              <p class="kpi-label">Total workflow runs</p>
+              <p class="kpi-value" id="kpi-runs">0</p>
+              <p class="kpi-meta" id="kpi-runs-meta">Across all pipelines</p>
+            </article>
+            <article class="glass kpi-card">
+              <p class="kpi-label">Average latency</p>
+              <p class="kpi-value"><span id="kpi-latency">0</span><span class="kpi-unit">ms</span></p>
+              <p class="kpi-meta">Mean round-trip for completed runs</p>
+            </article>
+            <article class="glass kpi-card">
+              <p class="kpi-label">Token / credit usage</p>
+              <p class="kpi-value"><span id="kpi-tokens">0</span><span class="kpi-unit" id="kpi-tokens-limit"> / 5,000</span></p>
+              <div class="progress" role="progressbar" id="quota-progress" aria-valuemin="0" aria-valuemax="5000" aria-valuenow="0" aria-label="Token quota">
+                <span class="progress-bar" id="quota-bar"></span>
+              </div>
+              <p class="kpi-meta" id="kpi-quota-meta">Monthly tenant quota</p>
+            </article>
+            <article class="glass kpi-card">
+              <p class="kpi-label">Success rate</p>
+              <p class="kpi-value"><span id="kpi-success">0</span><span class="kpi-unit">%</span></p>
+              <p class="kpi-meta" id="kpi-success-meta">Completed vs failed runs</p>
+            </article>
+          </div>
+
+          <div class="dash-split">
+            <article class="glass panel">
+              <header class="panel-head">
+                <div>
+                  <h3>Activity · last 7 days</h3>
+                  <p class="muted">Runs recorded in this browser</p>
+                </div>
+                <ul class="legend" aria-hidden="true">
+                  <li><span class="swatch swatch-ok"></span> Completed</li>
+                  <li><span class="swatch swatch-fail"></span> Failed</li>
+                </ul>
+              </header>
+              <div class="chart-wrap">
+                <svg id="activity-chart" class="activity-chart" viewBox="0 0 720 260" role="img" aria-labelledby="chart-title chart-desc">
+                  <title id="chart-title">Workflow runs over the last seven days</title>
+                  <desc id="chart-desc">Bar chart of completed and failed workflow runs.</desc>
+                </svg>
+              </div>
+            </article>
+
+            <article class="glass panel">
+              <header class="panel-head">
+                <div>
+                  <h3>Pipeline mix</h3>
+                  <p class="muted">Share of runs by trigger</p>
+                </div>
+              </header>
+              <ul class="mix-list" id="pipeline-mix"></ul>
+              <div class="quota-actions">
+                <button type="button" class="btn btn-danger" id="reset-quota-btn" data-rbac="admin">Reset quota</button>
+                <p class="muted rbac-note" id="quota-rbac-note" hidden>Quota reset is limited to Admin.</p>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ========================================================
+             VIEW: WORKFLOW BUILDER
+             ======================================================== -->
+        <section class="view" id="view-builder" data-view="builder" hidden aria-labelledby="builder-heading">
+          <h2 id="builder-heading" class="sr-only">Visual workflow builder and trigger console</h2>
+
+          <div class="builder-layout">
+            <div class="pipeline" id="pipeline">
+              <!-- Step 1 -->
+              <article class="glass step-card" data-step="1">
+                <header class="step-head">
+                  <span class="step-index">01</span>
+                  <div>
+                    <h3>Trigger</h3>
+                    <p class="muted">Choose the inbound operations event</p>
+                  </div>
+                </header>
+                <fieldset class="choice-grid">
+                  <legend class="sr-only">Workflow trigger</legend>
+                  <label class="choice">
+                    <input type="radio" name="trigger" value="lead-triage" checked>
+                    <span class="choice-body">
+                      <strong>Incoming Lead Triage</strong>
+                      <small>Score intent, urgency, and next action</small>
+                    </span>
+                  </label>
+                  <label class="choice">
+                    <input type="radio" name="trigger" value="ticket-classifier">
+                    <span class="choice-body">
+                      <strong>Support Ticket Classifier</strong>
+                      <small>Route by category, priority, and SLA</small>
+                    </span>
+                  </label>
+                  <label class="choice">
+                    <input type="radio" name="trigger" value="invoice-extractor">
+                    <span class="choice-body">
+                      <strong>Invoice Data Extractor</strong>
+                      <small>Pull vendor, totals, and line items</small>
+                    </span>
+                  </label>
+                </fieldset>
+              </article>
+
+              <div class="pipeline-connector" aria-hidden="true"></div>
+
+              <!-- Step 2 -->
+              <article class="glass step-card" data-step="2">
+                <header class="step-head">
+                  <span class="step-index">02</span>
+                  <div>
+                    <h3>AI processing</h3>
+                    <p class="muted">Temperature, strictness, and system instructions</p>
+                  </div>
+                </header>
+                <div class="field">
+                  <label for="temperature">Model temperature <span id="temp-readout">0.20</span></label>
+                  <input type="range" id="temperature" min="0" max="1" step="0.05" value="0.2">
+                </div>
+                <div class="field">
+                  <label for="strictness">Strictness</label>
+                  <select id="strictness">
+                    <option value="strict">Strict · schema-faithful, low creativity</option>
+                    <option value="balanced" selected>Balanced · default operations tone</option>
+                    <option value="flexible">Flexible · richer drafts, more variance</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="system-instructions">Custom system instructions</label>
+                  <textarea id="system-instructions" rows="4" maxlength="1200" placeholder="e.g. Never invent prices. Flag anything that needs a human."></textarea>
+                </div>
+              </article>
+
+              <div class="pipeline-connector" aria-hidden="true"></div>
+
+              <!-- Step 3 -->
+              <article class="glass step-card" data-step="3">
+                <header class="step-head">
+                  <span class="step-index">03</span>
+                  <div>
+                    <h3>Downstream actions</h3>
+                    <p class="muted">Toggle the automations that fire after AI</p>
+                  </div>
+                </header>
+                <div class="toggle-list">
+                  <label class="switch-row">
+                    <span>
+                      <strong>Send email draft</strong>
+                      <small>Prepare a reply for human approval</small>
+                    </span>
+                    <input type="checkbox" id="action-email" checked>
+                  </label>
+                  <label class="switch-row">
+                    <span>
+                      <strong>Push to CRM</strong>
+                      <small>Upsert the classified record</small>
+                    </span>
+                    <input type="checkbox" id="action-crm">
+                  </label>
+                  <label class="switch-row">
+                    <span>
+                      <strong>Alert Slack</strong>
+                      <small>Notify the on-call operations channel</small>
+                    </span>
+                    <input type="checkbox" id="action-slack" checked>
+                  </label>
+                </div>
+              </article>
+            </div>
+
+            <!-- Trigger console -->
+            <aside class="glass console" aria-labelledby="console-heading">
+              <header class="panel-head">
+                <div>
+                  <h3 id="console-heading">Trigger console</h3>
+                  <p class="muted">Edit the JSON payload, then fire the run</p>
+                </div>
+                <button type="button" class="btn btn-ghost" id="reset-payload-btn">Load sample</button>
+              </header>
+
+              <label class="sr-only" for="payload-editor">JSON payload editor</label>
+              <textarea id="payload-editor" class="payload-editor" spellcheck="false" rows="16"></textarea>
+              <p class="field-error" id="payload-error" hidden></p>
+
+              <div class="console-actions">
+                <button type="button" class="btn btn-primary" id="fire-btn" data-rbac="run">Fire workflow</button>
+                <button type="button" class="btn btn-ghost" id="save-config-btn" data-rbac="operate">Save pipeline config</button>
+              </div>
+              <p class="muted rbac-note" id="fire-rbac-note" hidden>Viewers can inspect pipelines but cannot fire runs.</p>
+
+              <ol class="exec-steps" id="exec-steps" aria-live="polite">
+                <li data-exec="trigger"><span class="exec-dot"></span><span>Trigger</span><em>Idle</em></li>
+                <li data-exec="ai"><span class="exec-dot"></span><span>AI processing</span><em>Idle</em></li>
+                <li data-exec="action"><span class="exec-dot"></span><span>Actions</span><em>Idle</em></li>
+              </ol>
+
+              <pre class="live-output" id="live-output" hidden></pre>
+            </aside>
+          </div>
+        </section>
+
+        <!-- ========================================================
+             VIEW: RUN INSPECTOR
+             ======================================================== -->
+        <section class="view" id="view-runs" data-view="runs" hidden aria-labelledby="runs-heading">
+          <h2 id="runs-heading" class="sr-only">Live run inspector and audit log</h2>
+
+          <div class="glass panel">
+            <header class="panel-head runs-toolbar">
+              <div class="filters">
+                <label class="sr-only" for="run-search">Search runs</label>
+                <input type="search" id="run-search" placeholder="Search workflow, status, or run ID">
+                <label class="sr-only" for="run-status-filter">Filter by status</label>
+                <select id="run-status-filter">
+                  <option value="all">All statuses</option>
+                  <option value="completed">Completed</option>
+                  <option value="failed">Failed</option>
+                  <option value="running">Running</option>
+                </select>
+                <label class="sr-only" for="run-workflow-filter">Filter by workflow</label>
+                <select id="run-workflow-filter">
+                  <option value="all">All workflows</option>
+                  <option value="lead-triage">Lead Triage</option>
+                  <option value="ticket-classifier">Ticket Classifier</option>
+                  <option value="invoice-extractor">Invoice Extractor</option>
+                </select>
+              </div>
+              <button type="button" class="btn btn-ghost" id="export-csv-btn">Export CSV</button>
+            </header>
+
+            <div class="table-wrap">
+              <table class="runs-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Timestamp</th>
+                    <th scope="col">Workflow</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Latency</th>
+                    <th scope="col">Cost</th>
+                  </tr>
+                </thead>
+                <tbody id="runs-tbody"></tbody>
+              </table>
+              <p class="empty-state" id="runs-empty" hidden>No runs match the current filters.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================================
+             VIEW: SETTINGS
+             ======================================================== -->
+        <section class="view" id="view-settings" data-view="settings" hidden aria-labelledby="settings-heading">
+          <h2 id="settings-heading" class="sr-only">Settings and n8n connection manager</h2>
+
+          <div class="settings-grid">
+            <article class="glass panel">
+              <header class="panel-head">
+                <div>
+                  <h3>n8n connection</h3>
+                  <p class="muted">Webhook URLs and the optional <code>X-API-Key</code> header</p>
+                </div>
+              </header>
+
+              <form id="connection-form" autocomplete="off">
+                <div class="field">
+                  <label for="webhook-prod">Production webhook URL</label>
+                  <input type="url" id="webhook-prod" placeholder="https://hlamzin.app.n8n.cloud/webhook/pulseops" data-rbac-field="admin">
+                </div>
+                <div class="field">
+                  <label for="webhook-test">Test webhook URL</label>
+                  <input type="url" id="webhook-test" placeholder="https://hlamzin.app.n8n.cloud/webhook-test/pulseops" data-rbac-field="admin">
+                </div>
+                <div class="field">
+                  <label for="webhook-env">Active environment</label>
+                  <select id="webhook-env" data-rbac-field="admin">
+                    <option value="production">Production</option>
+                    <option value="test">Test</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="api-secret">API header secret (<code>X-API-Key</code>)</label>
+                  <input type="password" id="api-secret" placeholder="Optional shared secret" data-rbac-field="admin">
+                </div>
+                <div class="field">
+                  <label for="tenant-name">Tenant name</label>
+                  <input type="text" id="tenant-name" maxlength="80" data-rbac-field="admin">
+                </div>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" data-rbac="admin">Save connection</button>
+                  <button type="button" class="btn btn-ghost" id="ping-btn">Ping webhook</button>
+                </div>
+                <p class="muted rbac-note" id="settings-rbac-note" hidden>Only Admin can edit webhook URLs and secrets.</p>
+                <p class="ping-result" id="ping-result" role="status"></p>
+              </form>
+            </article>
+
+            <article class="glass panel">
+              <header class="panel-head">
+                <div>
+                  <h3>Role-based access</h3>
+                  <p class="muted">Switch roles to preview locked controls</p>
+                </div>
+              </header>
+              <fieldset class="role-switcher">
+                <legend class="sr-only">Active role</legend>
+                <label class="role-option">
+                  <input type="radio" name="role" value="admin" checked>
+                  <span><strong>Admin</strong><small>Webhooks, quotas, resets, and runs</small></span>
+                </label>
+                <label class="role-option">
+                  <input type="radio" name="role" value="operator">
+                  <span><strong>Operator</strong><small>Fire workflows and inspect runs</small></span>
+                </label>
+                <label class="role-option">
+                  <input type="radio" name="role" value="viewer">
+                  <span><strong>Viewer</strong><small>Read-only telemetry and audit log</small></span>
+                </label>
+              </fieldset>
+
+              <div class="danger-zone">
+                <h4>Demo data</h4>
+                <p class="muted">Restore seed telemetry, sample runs, and default pipeline settings.</p>
+                <button type="button" class="btn btn-danger" id="reset-demo-btn" data-rbac="admin">Reset demo data</button>
+                <p class="muted rbac-note" id="reset-rbac-note" hidden>Resetting demo data is limited to Admin.</p>
+              </div>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       RUN INSPECTOR DRAWER
+       ============================================================ -->
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+  <aside class="drawer" id="run-drawer" hidden role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <header class="drawer-head">
+      <div>
+        <p class="eyebrow">Run inspector</p>
+        <h2 id="drawer-title">Run details</h2>
+      </div>
+      <button type="button" class="icon-btn" id="drawer-close" aria-label="Close run inspector">✕</button>
+    </header>
+    <div class="drawer-body">
+      <dl class="meta-grid" id="drawer-meta"></dl>
+      <section>
+        <h3>Request JSON</h3>
+        <pre class="json-block" id="drawer-request"></pre>
+      </section>
+      <section>
+        <h3>AI output JSON</h3>
+        <pre class="json-block" id="drawer-output"></pre>
+      </section>
+      <section>
+        <h3>n8n node execution trace</h3>
+        <ol class="trace-list" id="drawer-trace"></ol>
+      </section>
+    </div>
+    <footer class="drawer-foot">
+      <button type="button" class="btn btn-primary" id="replay-btn" data-rbac="run">Replay run</button>
+      <button type="button" class="btn btn-ghost" id="drawer-export-btn">Export CSV</button>
+    </footer>
+  </aside>
+
+  <!-- ============================================================
+       COMMAND PALETTE
+       ============================================================ -->
+  <div class="modal-backdrop" id="palette-backdrop" hidden></div>
+  <div class="palette" id="command-palette" hidden role="dialog" aria-modal="true" aria-labelledby="palette-title">
+    <h2 id="palette-title" class="sr-only">Command palette</h2>
+    <label class="sr-only" for="palette-input">Search commands</label>
+    <input type="search" id="palette-input" placeholder="Type a command…" autocomplete="off">
+    <ul class="palette-list" id="palette-list" role="listbox"></ul>
+  </div>
+
+  <!-- ============================================================
+       CONFIRM MODAL
+       ============================================================ -->
+  <div class="modal-backdrop" id="confirm-backdrop" hidden></div>
+  <div class="modal" id="confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Confirm</h2>
+    <p id="confirm-copy"></p>
+    <div class="form-actions">
+      <button type="button" class="btn btn-ghost" id="confirm-cancel">Cancel</button>
+      <button type="button" class="btn btn-danger" id="confirm-ok">Confirm</button>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toast-stack" aria-live="polite" aria-relevant="additions"></div>
+
+  <!-- Classic script so VS Code "Open in Browser", Live Preview, and file:// all run the app. -->
+  <script src="app.js?v=5"></script>
+</body>
+</html>

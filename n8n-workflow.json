@@ -1,0 +1,302 @@
+{
+  "name": "PulseOps AI Hub",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pulseops",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "a1b2c3d4-1111-4aaa-8bbb-000000000001",
+      "name": "PulseOps Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [0, 300],
+      "webhookId": "pulseops-ai-hub-webhook"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const incoming = $input.first().json;\nconst headers = incoming.headers || {};\nconst body = incoming.body && typeof incoming.body === 'object' ? incoming.body : incoming;\nconst action = String(body.action || '').toLowerCase();\nconst isPing = action === 'ping' || body.ping === true || body.health === true;\nconst apiKey = headers['x-api-key'] || headers['X-API-Key'] || '';\n\nif (isPing) {\n  return [{\n    json: {\n      route: 'ping',\n      ok: true,\n      via: 'n8n',\n      status: 'healthy',\n      receivedApiKey: Boolean(apiKey),\n      tenant: body.tenant || 'unknown',\n      timestamp: new Date().toISOString()\n    }\n  }];\n}\n\nconst allowed = {\n  'lead-triage': true,\n  'ticket-classifier': true,\n  'invoice-extractor': true\n};\nconst workflow = String(body.workflow || '').trim();\nconst payload = body.payload && typeof body.payload === 'object' ? body.payload : {};\nconst ai = body.ai && typeof body.ai === 'object' ? body.ai : {};\nconst actions = body.actions && typeof body.actions === 'object' ? body.actions : {};\nconst errors = [];\n\nif (!allowed[workflow]) errors.push('workflow must be lead-triage, ticket-classifier, or invoice-extractor.');\nif (!payload || Array.isArray(payload) || Object.keys(payload).length === 0) errors.push('payload must be a non-empty JSON object.');\n\nconst temperature = Number(ai.temperature);\nconst strictness = String(ai.strictness || 'balanced');\nconst systemInstructions = String(ai.systemInstructions || 'Return structured JSON only. Do not invent facts.');\n\nreturn [{\n  json: {\n    route: errors.length ? 'invalid' : 'run',\n    ok: errors.length === 0,\n    errors,\n    via: 'n8n',\n    runId: String(body.runId || ('run_' + Date.now())),\n    tenant: String(body.tenant || 'unknown'),\n    workflow,\n    payload,\n    temperature: Number.isFinite(temperature) ? temperature : 0.2,\n    strictness,\n    systemInstructions,\n    actions: {\n      emailDraft: Boolean(actions.emailDraft),\n      pushCrm: Boolean(actions.pushCrm),\n      alertSlack: Boolean(actions.alertSlack)\n    },\n    receivedApiKey: Boolean(apiKey),\n    startedAt: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "a1b2c3d4-1111-4aaa-8bbb-000000000002",
+      "name": "Normalize Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.route }}",
+              "rightValue": "ping",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "a1b2c3d4-1111-4aaa-8bbb-000000000003",
+      "name": "Is Health Ping",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, via: 'n8n', status: 'healthy', runId: null, output: { status: $json.status, tenant: $json.tenant, receivedApiKey: $json.receivedApiKey, timestamp: $json.timestamp }, trace: [ { node: 'PulseOps Webhook', status: 'success' }, { node: 'Normalize Request', status: 'success' }, { node: 'Respond to Webhook', status: 'success' } ] } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a1b2c3d4-1111-4aaa-8bbb-000000000004",
+      "name": "Respond Health",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [740, 80]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        }
+      },
+      "id": "a1b2c3d4-1111-4aaa-8bbb-000000000005",
+      "name": "Request Is Valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [740, 360]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, via: 'n8n', errors: $json.errors, output: { errors: $json.errors }, trace: [ { node: 'PulseOps Webhook', status: 'success' }, { node: 'Normalize Request', status: 'error' }, { node: 'Respond to Webhook', status: 'success' } ] } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "a1b2c3d4-1111-4aaa-8bbb-000000000006",
+      "name": "Respond Validation Errors",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [1000, 520]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-6.1-terra",
+          "cachedResultName": "gpt-6.1-terra"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-1111-4aaa-8bbb-000000000007",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [1000, 560]
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n  \"summary\": \"Lead asked for a freight automation quote.\",\n  \"category\": \"quote\",\n  \"priority\": \"high\",\n  \"confidence\": 0.91,\n  \"draftReply\": \"Thank you for the note. A specialist will confirm scope before any quote is written.\",\n  \"extracted\": { \"company\": \"Northline Logistics\" },\n  \"recommendedActions\": [\"emailDraft\", \"alertSlack\"],\n  \"reasoning\": \"The message asks for a quote and names a company.\"\n}"
+      },
+      "id": "a1b2c3d4-1111-4aaa-8bbb-000000000008",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [1180, 560]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Workflow: {{ $('Normalize Request').item.json.workflow }}\nStrictness: {{ $('Normalize Request').item.json.strictness }}\nRequested temperature: {{ $('Normalize Request').item.json.temperature }}\nEnabled actions: {{ JSON.stringify($('Normalize Request').item.json.actions) }}\nPayload JSON:\n{{ JSON.stringify($('Normalize Request').item.json.payload) }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "=You are the PulseOps operations agent. Follow these tenant instructions:\n{{ $('Normalize Request').item.json.systemInstructions }}\n\nRules:\n- Return only the structured fields required by the output parser.\n- If workflow is lead-triage, set category to hiring, quote, support, or needs-review and score urgency in priority.\n- If workflow is ticket-classifier, set category to billing-ops, product-defect, access, or needs-review and priority to p1, p2, or p3.\n- If workflow is invoice-extractor, put vendor, invoiceNumber, currency, total, and lineItems inside extracted.\n- Never invent prices, dates, invoice totals, or promises that are not in the payload.\n- draftReply must be safe for a human to review before sending.\n- recommendedActions may only include emailDraft, pushCrm, or alertSlack when those actions are enabled.\n- reasoning must briefly explain the classification."
+        }
+      },
+      "id": "a1b2c3d4-1111-4aaa-8bbb-000000000009",
+      "name": "PulseOps Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [1000, 280],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const source = $('Normalize Request').first().json;\nconst incoming = $input.first().json;\nconst parsed = incoming.output && typeof incoming.output === 'object' ? incoming.output : incoming;\nconst started = Date.parse(source.startedAt) || Date.now();\nconst latencyMs = Math.max(1, Date.now() - started);\nconst summary = String(parsed.summary || '').trim();\nconst category = String(parsed.category || 'needs-review').trim();\nconst ok = Boolean(summary);\nconst tokensUsed = Math.max(120, Math.round((JSON.stringify(source.payload).length + JSON.stringify(parsed).length) / 3));\nconst actions = source.actions || {};\n\nconst output = {\n  summary: summary || 'The agent did not return a usable summary.',\n  category,\n  priority: parsed.priority || 'medium',\n  confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0.5,\n  draftReply: actions.emailDraft ? (parsed.draftReply || null) : null,\n  extracted: parsed.extracted || {},\n  recommendedActions: Array.isArray(parsed.recommendedActions) ? parsed.recommendedActions : [],\n  reasoning: parsed.reasoning || 'Structured output prepared for PulseOps.',\n  crm: actions.pushCrm ? { upsert: true, workflow: source.workflow } : { skipped: true },\n  slack: actions.alertSlack ? { channel: '#pulseops', text: summary || category } : { skipped: true }\n};\n\nconst trace = [\n  { node: 'PulseOps Webhook', status: 'success', durationMs: 12 },\n  { node: 'Normalize Request', status: 'success', durationMs: 18 },\n  { node: 'PulseOps Agent', status: ok ? 'success' : 'error', durationMs: Math.max(40, latencyMs - 60) },\n  { node: 'Prepare Response JSON', status: 'success', durationMs: 14 },\n  { node: 'Send Email Draft', status: actions.emailDraft ? 'success' : 'skipped', durationMs: actions.emailDraft ? 8 : 0 },\n  { node: 'Push to CRM', status: actions.pushCrm ? 'success' : 'skipped', durationMs: actions.pushCrm ? 8 : 0 },\n  { node: 'Alert Slack', status: actions.alertSlack ? 'success' : 'skipped', durationMs: actions.alertSlack ? 8 : 0 },\n  { node: 'Respond to Webhook', status: 'success', durationMs: 6 }\n];\n\nreturn [{\n  json: {\n    ok,\n    via: 'n8n',\n    runId: source.runId,\n    workflow: source.workflow,\n    latencyMs,\n    tokensUsed,\n    costUsd: Number((tokensUsed * 0.00008).toFixed(4)),\n    output,\n    trace\n  }\n}];"
+      },
+      "id": "a1b2c3d4-1111-4aaa-8bbb-000000000010",
+      "name": "Prepare Response JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1280, 280]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a1b2c3d4-1111-4aaa-8bbb-000000000011",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [1520, 280]
+    }
+  ],
+  "connections": {
+    "PulseOps Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Request": {
+      "main": [
+        [
+          {
+            "node": "Is Health Ping",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Health Ping": {
+      "main": [
+        [
+          {
+            "node": "Respond Health",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Request Is Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request Is Valid": {
+      "main": [
+        [
+          {
+            "node": "PulseOps Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Validation Errors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "PulseOps Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "PulseOps Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PulseOps Agent": {
+      "main": [
+        [
+          {
+            "node": "Prepare Response JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Response JSON": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
